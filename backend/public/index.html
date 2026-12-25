@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sham Cash Wallet - واجهة تجريبية</title>
+<style>
+* { box-sizing: border-box; font-family: system-ui, sans-serif; }
+body { margin: 0; background: #0f172a; color: #e2e8f0; padding: 16px; }
+.container { max-width: 900px; margin: 0 auto; display: grid; gap: 16px; }
+.card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 16px; }
+h1, h2 { margin: 0 0 12px; font-size: 1.1rem; color: #38bdf8; }
+label { display: block; font-size: 0.85rem; margin-bottom: 4px; color: #cbd5e1; }
+input, select, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #f8fafc; margin-bottom: 10px; font-size: 0.95rem; }
+button { background: #0284c7; border: none; font-weight: 600; cursor: pointer; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+pre { background: #020617; color: #a7f3d0; padding: 12px; border-radius: 8px; overflow-x: auto; font-size: 0.82rem; direction: ltr; text-align: left; }
+.status { font-size: 0.85rem; color: #fde047; margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div class="container">
+<div class="card"><h1>محفظة شام كاش (واجهة اختبار محلية)</h1><div class="status" id="authStatus">غير مسجّل الدخول</div>
+<div class="grid-2"><div><label>رقم الهاتف</label><input id="loginPhone" value="+963944111001" /></div>
+<div><label>كلمة المرور</label><input id="loginPassword" type="password" placeholder="Pass1234" /></div></div>
+<button onclick="login()">تسجيل الدخول</button></div>
+<div class="card"><h2>1. الرصيد وكشف الحساب + توليد QR</h2>
+<div class="grid-2"><div><label>رقم المحفظة</label><input id="walletNumber" value="SCW-SYP-1001" /></div>
+<div><label>مبلغ افتراضي للـ QR (اختياري)</label><input id="qrAmount" type="number" placeholder="مثال: 25000" /></div></div>
+<div class="grid-2"><button onclick="fetchWallet()">عرض الرصيد وكشف الحساب</button><button onclick="generateQr()">توليد بيانات QR</button></div></div>
+<div class="card"><h2>2. البحث عن مستلم برقم الهاتف</h2>
+<div class="grid-2"><div><label>هاتف المستلم</label><input id="lookupPhone" value="+963944111002" /></div>
+<div><label>العملة</label><select id="lookupCurrency"><option value="SYP">SYP</option><option value="USD">USD</option></select></div></div>
+<button onclick="lookupRecipient()">بحث وتأكيد الاسم</button></div>
+<div class="card"><h2>3. تنفيذ تحويل آمن</h2>
+<div class="grid-2"><div><label>من محفظة</label><input id="srcWallet" value="SCW-SYP-1001" /></div>
+<div><label>إلى محفظة</label><input id="dstWallet" value="SCW-SYP-1002" /></div>
+<div><label>العملة</label><select id="txCurrency"><option value="SYP">SYP</option><option value="USD">USD</option></select></div>
+<div><label>المبلغ</label><input id="txAmount" type="number" value="25000" /></div>
+<div><label>الرسوم</label><input id="txFee" type="number" value="500" /></div>
+<div><label>رمز PIN</label><input id="txPin" type="password" value="1234" /></div></div>
+<label>ملاحظة</label><input id="txNote" value="دفعة تجريبية من الواجهة" />
+<button onclick="sendTransfer()">تنفيذ التحويل</button></div>
+<div class="card"><h2>4. الإيصال الرقمي</h2><label>الرقم المرجعي</label><input id="refNo" placeholder="يُملأ تلقائياً بعد التحويل" /><button onclick="fetchReceipt()">عرض الإيصال</button></div>
+<div class="card"><h2>النتيجة (JSON Response)</h2><pre id="output">جاهز للاختبار...</pre></div>
+</div>
+<script>
+let token = "";
+function show(data) { document.getElementById("output").textContent = JSON.stringify(data, null, 2); }
+async function api(path, options) {
+  options = options || {};
+  var headers = { "Content-Type": "application/json" };
+  if (token) headers.Authorization = "Bearer " + token;
+  if (options.headers) Object.assign(headers, options.headers);
+  var res = await fetch(path, Object.assign({}, options, { headers: headers }));
+  var data = await res.json().catch(function(){ return {}; });
+  return { status: res.status, data: data };
+}
+async function login() {
+  var res = await api("/api/v1/auth/login", { method: "POST", body: JSON.stringify({ phone: document.getElementById("loginPhone").value.trim(), password: document.getElementById("loginPassword").value }) });
+  if (res.status === 200 && res.data.token) { token = res.data.token; document.getElementById("authStatus").textContent = "مسجّل الدخول: " + res.data.user.fullName; }
+  else document.getElementById("authStatus").textContent = "فشل تسجيل الدخول";
+  show(res);
+}
+async function fetchWallet() { show(await api("/api/v1/wallets/" + encodeURIComponent(document.getElementById("walletNumber").value.trim()))); }
+async function generateQr() {
+  var num = document.getElementById("walletNumber").value.trim();
+  var amount = document.getElementById("qrAmount").value;
+  show(await api("/api/v1/wallets/" + encodeURIComponent(num) + "/qr" + (amount ? "?amount=" + encodeURIComponent(amount) : "")));
+}
+async function lookupRecipient() {
+  var phone = document.getElementById("lookupPhone").value.trim();
+  var currency = document.getElementById("lookupCurrency").value;
+  var res = await api("/api/v1/wallets/lookup?phone=" + encodeURIComponent(phone) + "&currency=" + currency);
+  if (res.status === 200 && res.data.wallet_number) document.getElementById("dstWallet").value = res.data.wallet_number;
+  show(res);
+}
+async function sendTransfer() {
+  var idemKey = "ui-" + Date.now() + "-" + Math.floor(Math.random() * 1000);
+  var res = await api("/api/v1/transfers", { method: "POST", headers: { "Idempotency-Key": idemKey }, body: JSON.stringify({ sourceWalletNumber: document.getElementById("srcWallet").value.trim(), targetWalletNumber: document.getElementById("dstWallet").value.trim(), currency: document.getElementById("txCurrency").value, amount: Number(document.getElementById("txAmount").value), feeAmount: Number(document.getElementById("txFee").value), pin: document.getElementById("txPin").value, note: document.getElementById("txNote").value }) });
+  if (res.data && res.data.transaction && res.data.transaction.reference_no) document.getElementById("refNo").value = res.data.transaction.reference_no;
+  show(res);
+}
+async function fetchReceipt() { show(await api("/api/v1/transactions/" + encodeURIComponent(document.getElementById("refNo").value.trim()) + "/receipt")); }
+</script>
+</body>
+</html>
